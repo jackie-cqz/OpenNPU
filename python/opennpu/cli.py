@@ -48,7 +48,7 @@ def parser():
     verify.add_argument("--rtl", type=Path, help="compare using an approved capture executable")
     reference_options(verify)
 
-    inspect = commands.add_parser("inspect", help="summarize compiled matrix precision and DMA traffic")
+    inspect = commands.add_parser("inspect", help="show matrix precision, DMA bytes and modeled cycles")
     inspect.add_argument("bundle", type=Path)
     inspect.add_argument("--by-stage", action="store_true", help="include each stage's counters")
 
