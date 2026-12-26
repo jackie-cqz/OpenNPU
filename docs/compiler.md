@@ -17,10 +17,48 @@ pip install -e ".[host,recipes]"  # Optional: add Hugging Face / TorchVision rec
 | `opennpu compile --torch mod.py:build_model --input-shape 1,3,224,224 --out ./bundle` | Compile a PyTorch `nn.Module` directly |
 | `opennpu compile --recipe <name> --dry-run` | Inspect the recipe compilation plan without downloading weights |
 | `opennpu compile --recipe <name> --weights-dir <dir> --out ./bundle` | Compile a Model Zoo recipe from local weights (or pass `--hf-repo <owner/repo> [--hf-endpoint https://hf-mirror.com]`) |
+| `opennpu inspect ./bundle [--by-stage]` | Summarize matrix precision, image sizes, DMA bytes and modeled cycles as JSON |
 | `opennpu verify ./bundle [--strict]` | Run the non-circular binary symbolic memory verifier across all stages |
 | `opennpu run ./bundle [--input <file>] --mode resident\|audit --backend zcu102\|mock --out-dir ./results [--power]` | Execute a compiled bundle on ZCU102 or offline mock |
 | `opennpu fetch --source github\|hf\|hf-mirror --repo <owner/repo> --pack <id> --sums <SHA256SUMS> --packs-dir ./prebuilt_packs` | Download and SHA-256 verify prebuilt bitstreams and model packs |
 | `opennpu doctor [--backend zcu102]` | Check Python dependencies, compiled C11 binaries, and (with `--backend zcu102`) UIO device discovery |
+
+### Inspect a compiled bundle offline
+
+Run `opennpu inspect examples/offline_demo --by-stage` from the checkout.
+The two packaged stages contain 65,536 BF16 matrix MACs and 22,576 scheduled
+bus bytes in total. The ReLU stage contributes DMA traffic and zero matrix MACs.
+
+The command verifies the bundle before reading its schedules. Compare
+`requested_quant` with `totals.macs` and `totals.op2_count` to see how much matrix
+work used BF16, INT8 or W4. Each stored stage counts once. MAC shares use the
+sum of scheduled matrix MACs, including padding, and are null for zero MACs.
+`image_bytes` counts stage image sizes and `bus_wire_bytes` counts scheduled DMA
+transfers. Optional fields in `totals` and `by_stage[].counters` help
+explain differences between compilations of the same model.
+
+- `morph_mode_counts` reports the compiler's PE mode selections during
+  lowering, before final scheduling. `op2_m1_fold_count` counts the subset
+  of `MODE1_4x64` selections that enable M=1 folding for W4. Use `op2_count`
+  for the final scheduled command counts by precision.
+- `op4_w_wire_bytes` reads `final_op4_w_wire_bytes`, the subset of bus bytes
+  loaded into W0 or W1 by flat and row-strided OP4 commands (8,192 bytes in
+  the demo). It includes repeated loads and excludes window and legacy DPB1
+  transfers. The destination bank alone cannot establish model weight size.
+- `estimated_engine_cycles` sums the compiler's command costs separately for
+  DMA, PE and COMP in the final schedule. The engines can run concurrently,
+  so adding these counts overstates elapsed time when their work overlaps.
+- `scheduler_model_cycles` reads `matrix.scheduler.model_cycles_after` from
+  each stage. The scheduler estimates each page's completion time with
+  dependencies and overlap, then sums the page estimates. Later cross-page
+  optimizations and OP4 fusion can change the final schedule. The demo's two
+  stage estimates are 476 and 653 cycles, giving a model total of 1,129.
+
+Use these estimates for static comparisons, [RTL simulation](simulation.md)
+for simulated cycle counts and hardware for measured latency. If a stage
+lacks an optional field, its aggregate is null. If a schedule or its matrix
+counters are absent, `missing_counters` lists the affected tasks and
+`totals` is null.
 
 ## 2. Compilation Pipeline
 
