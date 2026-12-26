@@ -1,5 +1,7 @@
 # PGL22G preparation: INT8 PE and buffered replay simulation
 
+[Windows and PDS handoff (中文)](WINDOWS_HANDOFF.md)
+
 This board-free regression exercises one unmodified `opennpu_pe_dsp_slice`
 from each of `rtl/` and `rtl_160m/`. The same vectors also run through
 a synthesizable single-clock controller with input and output RAMs.
