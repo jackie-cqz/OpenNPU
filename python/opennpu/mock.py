@@ -15,9 +15,12 @@ class OfflineWorker:
 
     def request(self, op, *, stage_id, **kw):
         if op == 'load_stage':
+            # The dispatch plan includes every producer needed now or later.
+            live = {}
             for source in kw['pinned_stages']:
                 if source not in self.outputs:
                     raise ValueError('missing live producer')
+                live[source] = self.outputs[source]
             task = Path(kw['task_json']).read_bytes()
             image = Path(kw['image_path']).read_bytes()
             digest = hashlib.sha256(image).hexdigest()
@@ -25,6 +28,7 @@ class OfflineWorker:
                     or digest != kw['expected_image_sha256']):
                 raise ValueError('changed stage bytes')
             self.stages[stage_id] = json.loads(task), bytearray(image)
+            self.outputs = live
             return dict(sha256=digest, image_bytes=len(image))
         if op != 'run_stage':
             raise ValueError('unknown mock operation')
@@ -40,6 +44,8 @@ class OfflineWorker:
                 if 'from_offset' in patch and 'src_offset' in patch:
                     raise ValueError('ambiguous stage source offset')
                 offset = patch.get('from_offset', patch.get('src_offset', 0))
+                if src_stage not in self.outputs:
+                    raise ValueError('missing live producer')
                 data = self.outputs[src_stage][offset:offset+n]
             else:
                 data = Path(patch['path']).read_bytes()
@@ -52,6 +58,8 @@ class OfflineWorker:
         out = self.outputs[stage_id] = bytes(size)
         if kw.get('output_path') is not None:
             Path(kw['output_path']).write_bytes(out)
+        # Each stage runs once. Downstream patches only read its output.
+        del self.stages[stage_id]
         hash_output = kw.get('hash_output', True)
         return dict(stage_id=stage_id, mock=True, silicon_qualified=False, n_ports=6,
                     done_tag=kw['tag'], quiescent=True, cycles=0, output_bytes=size,
