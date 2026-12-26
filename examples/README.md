@@ -41,3 +41,43 @@ operations, dependencies, output bindings, and logical shapes. Matching
 structure alone cannot establish identical weights or inputs. A stage can
 contain multiple layers and inherit earlier errors. For measured RTL outputs,
 use [the simulation flow](../docs/simulation.md).
+
+### Check classification accuracy
+
+For one exported matrix of logits shaped `[N, C]`, provide integer class
+IDs in a `[N]` NumPy array. Use at least two classes, numbered from zero to
+`C - 1`. Optionally save independent FP32 model outputs from the same
+examples and class order as finite `float32` logits shaped `[N, C]`.
+
+```sh
+python examples/compare_stage_references.py build/baseline build/candidate \
+  --labels labels.npy --reference-logits fp32.npy
+```
+
+The `classification` report gives each bundle's top-1 accuracy as a fraction,
+`top1_delta` (candidate minus baseline), and the prediction agreement rate.
+Every changed prediction counts once in `flips`. The candidate can fix a
+baseline error (`corrected`), lose a correct prediction (`regressed`), or
+switch to a different wrong class (`both_wrong_changed`). These counts sum
+to `flips`, even when the two accuracies are identical.
+
+Class selection ignores physical padding and breaks ties in favor of the
+lowest class ID. With `--reference-logits`, the report adds reference accuracy,
+prediction agreement with that model, and numerical metrics over all logits.
+Bundle comparisons cover only the samples embedded in both bundles.
+
+### Score saved logits across batches
+
+Concatenate the decoded rows from each run into one finite `[N, C]` NumPy
+matrix per model. Remove padded rows from the final batch and keep the same
+sample and class order across files. Supply `--labels` and optionally
+`--reference-logits`.
+
+```sh
+python examples/compare_stage_references.py --logits baseline.npy candidate.npy \
+  --labels labels.npy --reference-logits fp32.npy
+```
+
+This mode reports `scope=provided_logits` with `classification.stage=null`.
+It reads only the supplied arrays and skips bundle verification. The caller
+is responsible for data provenance and alignment.
