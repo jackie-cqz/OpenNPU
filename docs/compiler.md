@@ -17,10 +17,26 @@ pip install -e ".[host,recipes]"  # Optional: add Hugging Face / TorchVision rec
 | `opennpu compile --torch mod.py:build_model --input-shape 1,3,224,224 --out ./bundle` | Compile a PyTorch `nn.Module` directly |
 | `opennpu compile --recipe <name> --dry-run` | Inspect the recipe compilation plan without downloading weights |
 | `opennpu compile --recipe <name> --weights-dir <dir> --out ./bundle` | Compile a Model Zoo recipe from local weights (or pass `--hf-repo <owner/repo> [--hf-endpoint https://hf-mirror.com]`) |
+| `opennpu inspect ./bundle [--by-stage]` | Summarize matrix precision, image sizes and scheduled DMA bytes as JSON |
 | `opennpu verify ./bundle [--strict]` | Run the non-circular binary symbolic memory verifier across all stages |
 | `opennpu run ./bundle [--input <file>] --mode resident\|audit --backend zcu102\|mock --out-dir ./results [--power]` | Execute a compiled bundle on ZCU102 or offline mock |
 | `opennpu fetch --source github\|hf\|hf-mirror --repo <owner/repo> --pack <id> --sums <SHA256SUMS> --packs-dir ./prebuilt_packs` | Download and SHA-256 verify prebuilt bitstreams and model packs |
 | `opennpu doctor [--backend zcu102]` | Check Python dependencies, compiled C11 binaries, and (with `--backend zcu102`) UIO device discovery |
+
+### Inspect a compiled bundle offline
+
+Run `opennpu inspect examples/offline_demo --by-stage` from the checkout.
+The two packaged stages contain 65,536 BF16 matrix MACs and 22,576 scheduled
+bus bytes in total. The ReLU stage contributes DMA traffic and zero matrix MACs.
+
+The command verifies the bundle before reading its schedules. Compare
+`requested_quant` with `totals.macs` and `totals.op2_count` to see how much matrix
+work used BF16, INT8 or W4. Each stored stage counts once. MAC shares use the
+sum of scheduled matrix MACs, including padding, and are null for zero MACs.
+`image_bytes` counts stage image sizes. `bus_wire_bytes` counts scheduled DMA
+transfers. Runtime reuse, dispatch frequency and measured bandwidth are outside
+this report. Bundles without counters list the affected tasks in
+`missing_counters` and return null totals to avoid reporting a partial sum.
 
 ## 2. Compilation Pipeline
 

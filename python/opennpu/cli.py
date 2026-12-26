@@ -48,6 +48,10 @@ def parser():
     verify.add_argument("--rtl", type=Path, help="compare using an approved capture executable")
     reference_options(verify)
 
+    inspect = commands.add_parser("inspect", help="summarize compiled matrix precision and DMA traffic")
+    inspect.add_argument("bundle", type=Path)
+    inspect.add_argument("--by-stage", action="store_true", help="include each stage's counters")
+
     run = commands.add_parser("run", help="dispatch a verified bundle")
     run.add_argument("bundle", type=Path)
     run.add_argument("--input", type=Path)
@@ -106,6 +110,9 @@ def main(argv=None):
                               source=result.get("source", result.get("recipe")), out=str(args.out))
         elif command == "verify":
             result = verify_bundle(**vars(args))
+        elif command == "inspect":
+            from .inspection import inspect_bundle
+            result = inspect_bundle(**vars(args))
         elif command == "run":
             result = run_bundle(**vars(args))
         elif command == "doctor":
